@@ -90,6 +90,9 @@ check "the run's own verdict is read" 0 "passed" "$TMP_DIR/bound.md" "$RUN"
 printf '**INDEPENDENT CODE REVIEW FAILED**\n\nFRESHEYES-RUN: %s\n\n' "$RUN" > "$TMP_DIR/bound-blank.md"
 check "blank lines around the run marker are allowed" 0 "failed" "$TMP_DIR/bound-blank.md" "$RUN"
 
+printf '**INDEPENDENT CODE REVIEW FAILED**\n---\nFRESHEYES-RUN: %s\n' "$RUN" > "$TMP_DIR/bound-rule.md"
+check "horizontal rule between verdict and run marker is allowed" 0 "failed" "$TMP_DIR/bound-rule.md" "$RUN"
+
 printf '**INDEPENDENT CODE REVIEW PASSED**\n' > "$TMP_DIR/unbound.md"
 check "a verdict with no run marker is not this run's" 1 "" "$TMP_DIR/unbound.md" "$RUN"
 

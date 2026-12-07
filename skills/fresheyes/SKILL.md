@@ -154,7 +154,8 @@ nothing.
 
 The verdict is bound the same way. In a text review it is the
 `INDEPENDENT CODE REVIEW PASSED` or `FAILED` line just above the run's own
-`FRESHEYES-RUN:` line, written flush left as a line of its own (bold or a heading is
+`FRESHEYES-RUN:` line (blank lines or horizontal rules such as `---` in between
+are allowed), written flush left as a line of its own (bold or a heading is
 fine). A verdict the reviewer quoted from a file, an earlier review, or with indentation
 or line numbers is not read as this run's verdict, so a review whose own verdict line is
 missing or misplaced reports `complete` with no `verdict` rather than someone else's.

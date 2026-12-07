@@ -16,10 +16,10 @@ a verdict (upstream #5, #13). Two rules decide which line is:
   heading. An indented, line-numbered, blockquoted or inline copy is a quote.
 - With a run handle, the verdict is bound to the run: the last FRESHEYES-RUN
   line in the file must carry this handle, and the line just above it (blank
-  lines aside) must be the marker. A quoted pair carries another run's handle,
-  and a run's handle is unknown before the run starts, so no file can carry it.
-  Without a handle (a record from before the run marker existed) the last
-  flush-left marker wins.
+  lines or horizontal rules aside) must be the marker. A quoted pair carries
+  another run's handle, and a run's handle is unknown before the run starts, so
+  no file can carry it. Without a handle (a record from before the run marker
+  existed) the last flush-left marker wins.
 
 The run marker itself is read by fresheyes-handle.py, its one home.
 """
@@ -34,6 +34,7 @@ VERDICT_RE = re.compile(
     r"[ \t]*(?:\*\*|__)?[ \t]*$",
     re.IGNORECASE,
 )
+RULE_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
 
 
 def load_marker_re():
@@ -60,8 +61,9 @@ def bound_verdict(lines, handle):
         if found.group(1) != handle:
             return ""
         for above in range(index - 1, -1, -1):
-            if lines[above].strip():
-                return verdict_of(lines[above])
+            if not lines[above].strip() or RULE_RE.match(lines[above]):
+                continue
+            return verdict_of(lines[above])
         return ""
     return ""
 
