@@ -22,6 +22,15 @@ a verdict (upstream #5, #13). Two rules decide which line is:
   existed) the last flush-left marker wins.
 
 The run marker itself is read by fresheyes-handle.py, its one home.
+
+Usage: fresheyes-verdict.py --no-files-examined <review-file>
+Exits 0 when the review's "Files Examined" section is present and lists no
+file: the reviewer says it read nothing, so the text is not a review whatever
+its verdict says. The section lists no file when its first content line says so
+("None.", "- n/a", ...), whatever bullets explain it below, or when it has no
+non-negative content lines. Exits 1 otherwise, including when the file is
+unreadable or has no such section. The FIRST such heading is the review's own;
+the prompt puts it first, and a later one is a quotation.
 """
 
 import importlib.util
@@ -35,6 +44,31 @@ VERDICT_RE = re.compile(
     re.IGNORECASE,
 )
 RULE_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+FILES_HEADING = re.compile(r"^\s*(#{1,6})\s*files\s+examined\s*:?\s*$", re.IGNORECASE)
+HEADING_RE = re.compile(r"^\s*(#{1,6})\s")
+LIST_ENTRY = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*\S)")
+# A sentence that says no file was read may go on to say why. A short word
+# ("None", "n/a", "nothing", "no files") must stand alone: then punctuation
+# and a space or the end of the line, the end of the line, or a parenthesis or
+# dash, with emphasis markup allowed around it. "None.", "**None.**",
+# "None (reads failed)" and "No files were examined because ..." match; a file
+# named none.py and prose like "None of these were modified" do not.
+NO_FILE = re.compile(
+    r"^[\s*_`]*(?:"
+    r"(?:no\s+files?|nothing)\s+(?:(?:was|were)\s+)?(?:examined|read)\b"
+    r"|"
+    r"(?:none|n/?a|nothing|no\s+files?)[*_`]*"
+    r"(?:[.:;,!][*_`]*(?=\s|$)|\s*$|\s+[(\u2014\u2013-])"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def read(path):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
 
 
 def load_marker_re():
@@ -68,25 +102,61 @@ def bound_verdict(lines, handle):
     return ""
 
 
+def examined_no_files(text: str) -> bool:
+    lines = text.splitlines()
+    start = None
+    heading_level = 0
+    for i, line in enumerate(lines):
+        match = FILES_HEADING.match(line)
+        if match:
+            start = i
+            heading_level = len(match.group(1))
+            break
+    if start is None:
+        return False
+    saw_content = False
+    for line in lines[start + 1:]:
+        if RULE_RE.match(line):
+            break
+        heading = HEADING_RE.match(line)
+        if heading:
+            if len(heading.group(1)) <= heading_level:
+                break
+            continue
+        if not line.strip():
+            continue
+        entry = LIST_ENTRY.match(line)
+        content = entry.group(1) if entry else line.strip()
+        if not saw_content and NO_FILE.match(content):
+            return True
+        saw_content = True
+        if not NO_FILE.match(content):
+            return False
+    return True
+
+
 def main() -> int:
-    if len(sys.argv) not in (2, 3):
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "--no-files-examined":
+        text = read(args[1])
+        return 0 if text is not None and examined_no_files(text) else 1
+    if len(args) not in (1, 2):
         return 1
-    try:
-        text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    text = read(args[0])
+    if text is None:
         return 1
     lines = text.splitlines()
 
-    handle = sys.argv[2] if len(sys.argv) == 3 else ""
+    handle = args[1] if len(args) == 2 else ""
     if handle:
-        verdict = bound_verdict(lines, handle)
+        found = bound_verdict(lines, handle)
     else:
-        verdict = ""
+        found = ""
         for line in lines:
-            verdict = verdict_of(line) or verdict
-    if not verdict:
+            found = verdict_of(line) or found
+    if not found:
         return 1
-    print(verdict)
+    print(found)
     return 0
 
 
