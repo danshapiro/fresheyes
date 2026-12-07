@@ -954,7 +954,7 @@ echo "Fresh Eyes [$$]: review starting. This may take up to 30 minutes, please w
 #   Claude:    --json-schema takes inline schema content; stream-json output is parsed into the
 #              same schema-conforming output file.
 
-CLAUDE_TOOLS='Bash(git diff:*,git show:*,git log:*,git status:*),Read,Glob,Grep'
+CLAUDE_TOOLS='Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git status:*),Read,Glob,Grep'
 # The Claude reviewer is read-only. --allowedTools only pre-approves tools: it
 # removes none, and --dangerously-skip-permissions approves all the others, so
 # together they left Edit, Write and any shell command available. Each flag

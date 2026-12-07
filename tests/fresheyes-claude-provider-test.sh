@@ -183,7 +183,7 @@ def value_of(flag):
 
 expected = {
     "--tools": "Bash,Read,Glob,Grep",
-    "--allowedTools": "Bash(git diff:*,git show:*,git log:*,git status:*),Read,Glob,Grep",
+    "--allowedTools": "Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git status:*),Read,Glob,Grep",
     "--permission-mode": "dontAsk",
     "--setting-sources": "",
 }
