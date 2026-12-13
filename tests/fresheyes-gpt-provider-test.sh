@@ -99,8 +99,8 @@ with open(sys.argv[1], encoding="utf-8") as handle:
 
 model_index = argv.index("--model")
 actual_model = argv[model_index + 1]
-if actual_model != "gpt-6-sol":
-    raise SystemExit(f"expected default GPT model gpt-6-sol, got {actual_model!r}")
+if actual_model != "gpt-6.3-astra":
+    raise SystemExit(f"expected default GPT model gpt-6.3-astra, got {actual_model!r}")
 
 if "model_reasoning_effort=xhigh" not in argv:
     raise SystemExit(f"manual GPT review did not use xhigh reasoning: {argv!r}")
@@ -143,8 +143,8 @@ assert_unsupported_version() {
   status=$?
   set -e
 
-  if [[ "$status" -eq 0 ]]; then
-    printf 'GPT-6 review accepted unsupported Codex CLI %s\n' "$version" >&2
+  if [[ "$status" -ne 3 ]]; then
+    printf 'GPT-6 review did not report unavailable for unsupported Codex CLI %s\n' "$version" >&2
     exit 1
   fi
   if ! grep -q 'GPT-6 requires Codex CLI 0.153.1 or newer' "$stderr_file"; then
@@ -185,8 +185,8 @@ assert_unsupported_61_version() {
   status=$?
   set -e
 
-  if [[ "$status" -eq 0 ]]; then
-    printf 'GPT-6.1 review accepted unsupported Codex CLI %s\n' "$version" >&2
+  if [[ "$status" -ne 3 ]]; then
+    printf 'GPT-6.1 review did not report unavailable for unsupported Codex CLI %s\n' "$version" >&2
     exit 1
   fi
   if ! grep -q 'GPT-6.1 requires Codex CLI 0.159.1 or newer' "$stderr_file"; then
@@ -223,7 +223,7 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as handle:
     argv = json.load(handle)
 model_index = argv.index("--model")
-if argv[model_index + 1] != "gpt-6-sol":
+if argv[model_index + 1] != "gpt-6.3-astra":
     raise SystemExit(f"boundary-version run did not use the default model: {argv!r}")
 PY
 
@@ -333,8 +333,8 @@ with open(sys.argv[1], encoding="utf-8") as handle:
 
 model_index = argv.index("--model")
 actual_model = argv[model_index + 1]
-if actual_model != "gpt-6-sol":
-    raise SystemExit(f"expected automatic GPT model gpt-6-sol, got {actual_model!r}")
+if actual_model != "gpt-6.3-astra":
+    raise SystemExit(f"expected automatic GPT model gpt-6.3-astra, got {actual_model!r}")
 if "model_reasoning_effort=medium" not in argv:
     raise SystemExit(f"automatic GPT review did not use medium reasoning: {argv!r}")
 if "--output-schema" not in argv or "-o" not in argv:

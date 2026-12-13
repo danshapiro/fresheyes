@@ -582,7 +582,7 @@ test_opus_5_5_rejects_old_claude_code() {
   status=$?
   set -e
 
-  [[ "$status" -ne 0 ]] || fail "Opus 5.5 accepted unsupported Claude Code 2.1.279"
+  [[ "$status" -eq 3 ]] || fail "Opus 5.5 did not report unavailable for unsupported Claude Code 2.1.279"
   assert_contains "$(cat "$stderr_file")" "Claude Opus 5.5 requires Claude Code 2.1.280 or newer" "old Claude Code failure"
 }
 

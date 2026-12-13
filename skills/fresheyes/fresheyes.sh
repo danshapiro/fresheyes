@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fresh Eyes - Independent Code Review runner
-# Usage: ./fresheyes.sh [--gpt|--claude|--provider PROVIDER] [--manual|--automatic] [--foreground]
+# Usage: ./fresheyes.sh [--gpt|--claude|--gemini|--provider PROVIDER] [--manual|--automatic] [--foreground]
 #                       [--since COMMIT] [--rebuttals FILE] [--] 'scope text'  (-h for help)
 # Manual mode detaches into its own session by default (prints FRESHPID=<pid>); --foreground runs synchronously.
 # --since COMMIT reviews only git diff COMMIT..HEAD (a later round after fixes) and builds the scope itself.
@@ -12,7 +12,7 @@ set -euo pipefail
 PROVIDER=""
 # Two modes:
 #   manual    – thorough, human-readable markdown review (xhigh reasoning by default;
-#               FRESHEYES_REASONING=low|medium|high|xhigh overrides it for both providers).
+#               FRESHEYES_REASONING=low|medium|high|xhigh overrides it for all providers).
 #               Designed for interactive use: rich prose, full context, PASSED/FAILED verdict.
 #   automatic – fast, machine-readable JSON review (medium reasoning).
 #               Designed for pre-commit hooks: structured {approve_commit, issues[]} output.
@@ -32,13 +32,13 @@ ORIG_ARGS=("$@")
 
 usage() {
   cat <<'USAGE'
-Usage: fresheyes.sh [--gpt|--claude|--provider PROVIDER] [--manual|--automatic|--mode MODE]
+Usage: fresheyes.sh [--gpt|--claude|--gemini|--provider PROVIDER] [--manual|--automatic|--mode MODE]
                     [--foreground] [--since COMMIT] [--rebuttals FILE] [--] ['scope text' ...]
 
 Launches an independent code review. Manual mode detaches by default and
 prints FRESHPID=<id>; --foreground (alias --no-detach) runs synchronously.
 
-  --gpt, --claude, --provider gpt|claude   reviewer (default: $FRESHEYES_PROVIDER or gpt)
+  --gpt, --claude, --gemini, --provider gpt|claude|gemini   reviewer (default: $FRESHEYES_PROVIDER or gpt)
   --manual, --automatic, --mode MODE       review mode (default: manual)
   --foreground, --no-detach                run in the foreground
   --since COMMIT                           review git diff COMMIT..HEAD (manual mode only)
@@ -59,13 +59,17 @@ while [[ $# -gt 0 ]]; do
       PROVIDER="gpt"
       shift
       ;;
+    --gemini)
+      PROVIDER="gemini"
+      shift
+      ;;
     --claude)
       PROVIDER="claude"
       shift
       ;;
     --provider)
       if [[ $# -lt 2 ]]; then
-        echo "Error: --provider requires a value (gpt|claude)." >&2
+        echo "Error: --provider requires a value (gpt|claude|gemini)." >&2
         exit 1
       fi
       PROVIDER="$2"
@@ -147,15 +151,19 @@ PROVIDER="${PROVIDER:-${FRESHEYES_PROVIDER:-gpt}}"
 
 case "$PROVIDER" in
   gpt)
-    MODEL="${FRESHEYES_GPT_MODEL:-${FRESHEYES_MODEL:-gpt-6-sol}}"
+    MODEL="${FRESHEYES_GPT_MODEL:-${FRESHEYES_MODEL:-gpt-6.3-astra}}"
     PROVIDER_LABEL="Codex"
+    ;;
+  gemini)
+    MODEL="${FRESHEYES_GEMINI_MODEL:-${FRESHEYES_MODEL:-gemini-4-neon}}"
+    PROVIDER_LABEL="Gemini"
     ;;
   claude)
     MODEL="${FRESHEYES_CLAUDE_MODEL:-${FRESHEYES_MODEL:-claude-opus-5-5}}"
     PROVIDER_LABEL="Claude"
     ;;
   *)
-    echo "Error: Unknown provider '$PROVIDER'. Use gpt or claude." >&2
+    echo "Error: Unknown provider '$PROVIDER'. Use gpt, claude, or gemini." >&2
     exit 1
     ;;
 esac
@@ -254,19 +262,20 @@ probe_version() {
 }
 
 # --- CLI prerequisite check ---
+# Exit 3 is reserved for preflight unavailability. A launched review never retries.
 if [[ "$PROVIDER" == "gpt" ]]; then
   if [[ "${FRESHEYES_DAEMONIZED:-0}" == "1" && -n "${FRESHEYES_CODEX_BIN:-}" ]]; then
     # Parent already validated the CLI + version; cheap re-check only.
     if [[ ! -x "$FRESHEYES_CODEX_BIN" ]]; then
       echo "Error: forwarded codex binary '$FRESHEYES_CODEX_BIN' is not executable." >&2
-      exit 1
+      exit 3
     fi
     CODEX_BIN="$FRESHEYES_CODEX_BIN"
   else
     if ! command -v codex &> /dev/null; then
       echo "Error: codex CLI not found." >&2
       echo "Install it with: npm install -g @openai/codex" >&2
-      exit 1
+      exit 3
     fi
 
     MINIMUM_CODEX_VERSION=""
@@ -285,24 +294,24 @@ if [[ "$PROVIDER" == "gpt" ]]; then
         echo "FRESHEYES_VERSION_PROBE_TIMEOUT if the host is merely slow. One known cause" >&2
         echo "on macOS is a wedged Gatekeeper evaluation, which blocks exec before the" >&2
         echo "binary runs; 'sudo killall syspolicyd' clears that one." >&2
-        exit 1
+        exit 3
       fi
       if [[ "$CODEX_VERSION_STATUS" -ne 0 ]]; then
         echo "Error: unable to determine the Codex CLI version." >&2
         echo "Update it with: npm install -g @openai/codex@latest" >&2
-        exit 1
+        exit 3
       fi
       if [[ "$CODEX_VERSION_OUTPUT" =~ ([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?) ]]; then
         CODEX_VERSION="${BASH_REMATCH[1]}"
       else
         echo "Error: unable to parse the Codex CLI version from: $CODEX_VERSION_OUTPUT" >&2
         echo "Update it with: npm install -g @openai/codex@latest" >&2
-        exit 1
+        exit 3
       fi
       if ! version_at_least "$CODEX_VERSION" "$MINIMUM_CODEX_VERSION"; then
         echo "Error: $CODEX_MODEL_FAMILY requires Codex CLI $MINIMUM_CODEX_VERSION or newer; found $CODEX_VERSION." >&2
         echo "Update it with: npm install -g @openai/codex@latest" >&2
-        exit 1
+        exit 3
       fi
     fi
     CODEX_BIN="$(command -v codex)"
@@ -312,14 +321,14 @@ elif [[ "$PROVIDER" == "claude" ]]; then
     # Parent already validated the CLI + version; cheap re-check only.
     if [[ ! -x "$FRESHEYES_CLAUDE_BIN" ]]; then
       echo "Error: forwarded claude binary '$FRESHEYES_CLAUDE_BIN' is not executable." >&2
-      exit 1
+      exit 3
     fi
     CLAUDE_BIN="$FRESHEYES_CLAUDE_BIN"
   else
     if ! command -v claude &> /dev/null; then
       echo "Error: claude CLI not found." >&2
       echo "Install it with: npm install -g @anthropic-ai/claude-code" >&2
-      exit 1
+      exit 3
     fi
 
     MINIMUM_CLAUDE_VERSION=""
@@ -338,24 +347,24 @@ elif [[ "$PROVIDER" == "claude" ]]; then
         echo "FRESHEYES_VERSION_PROBE_TIMEOUT if the host is merely slow. One known cause" >&2
         echo "on macOS is a wedged Gatekeeper evaluation, which blocks exec before the" >&2
         echo "binary runs; 'sudo killall syspolicyd' clears that one." >&2
-        exit 1
+        exit 3
       fi
       if [[ "$CLAUDE_VERSION_STATUS" -ne 0 ]]; then
         echo "Error: unable to determine the Claude Code version." >&2
         echo "Update it with: npm install -g @anthropic-ai/claude-code@latest" >&2
-        exit 1
+        exit 3
       fi
       if [[ "$CLAUDE_VERSION_OUTPUT" =~ ([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?) ]]; then
         CLAUDE_VERSION="${BASH_REMATCH[1]}"
       else
         echo "Error: unable to parse the Claude Code version from: $CLAUDE_VERSION_OUTPUT" >&2
         echo "Update it with: npm install -g @anthropic-ai/claude-code@latest" >&2
-        exit 1
+        exit 3
       fi
       if ! version_at_least "$CLAUDE_VERSION" "$MINIMUM_CLAUDE_VERSION"; then
         echo "Error: $CLAUDE_MODEL_FAMILY requires Claude Code $MINIMUM_CLAUDE_VERSION or newer; found $CLAUDE_VERSION." >&2
         echo "Update it with: npm install -g @anthropic-ai/claude-code@latest" >&2
-        exit 1
+        exit 3
       fi
     fi
     CLAUDE_BIN="$(command -v claude)"
@@ -473,6 +482,17 @@ fi
 
 GLOBAL_LOG_DIR="${FRESHEYES_GLOBAL_LOG_DIR:-/tmp/fresheyes-logs}"
 LOG_DIR="${FRESHEYES_LOG_DIR:-$GLOBAL_LOG_DIR}"
+if [[ "$PROVIDER" == "gemini" ]]; then
+  GEMINI_RUNNER="$SCRIPT_DIR/fresheyes-gemini.py"
+  case "$MODEL" in
+    *-low|*-medium|*-high|*-xhigh) ;;
+    *) MODEL="$MODEL-$REASONING_EFFORT" ;;
+  esac
+  # Fail before issuing a receipt so callers can select an eligible alternate.
+  if [[ "${FRESHEYES_DAEMONIZED:-0}" != "1" ]]; then
+    python3 "$GEMINI_RUNNER" preflight "$MODEL"
+  fi
+fi
 mkdir -p "$LOG_DIR"
 
 # Opaque run handle: parent-minted, never a pid. The 6-hex suffix must
@@ -653,6 +673,7 @@ launch_via_systemd_run() {
   local var
   for var in FRESHEYES_LOG_DIR FRESHEYES_GLOBAL_LOG_DIR FRESHEYES_MODE \
              FRESHEYES_PROVIDER FRESHEYES_GPT_MODEL FRESHEYES_CLAUDE_MODEL \
+             FRESHEYES_GEMINI_MODEL FRESHEYES_AGY FRESHEYES_REASONING XDG_CONFIG_HOME \
              FRESHEYES_MODEL FRESHEYES_CODEX_BIN FRESHEYES_CLAUDE_BIN \
              FRESHEYES_HEARTBEAT_SECS FRESHEYES_VERSION_PROBE_TIMEOUT TMPDIR \
              HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy \
@@ -944,12 +965,12 @@ write_status "running" "" "" || true
 echo "Fresh Eyes [$$]: review starting. This may take up to 30 minutes, please wait patiently." >&2
 
 # --- Provider functions ---
-# Each provider (GPT/Codex, Claude) has a manual and automatic variant.
+# Each provider (GPT/Codex, Claude, Gemini) has a manual and automatic variant.
 #
 # Manual functions stream a free-form markdown review to stdout.
 #
 # Automatic functions write structured JSON to an output file.
-# The two providers handle structured output differently:
+#   Gemini:    agy receives the schema in its prompt and the helper checks the returned JSON.
 #   GPT/Codex: --output-schema takes a file path; output is written directly in schema format.
 #   Claude:    --json-schema takes inline schema content; stream-json output is parsed into the
 #              same schema-conforming output file.
@@ -998,6 +1019,23 @@ CODEX_USER_CONFIG_FLAG=""
 if [[ "${FRESHEYES_CODEX_IGNORE_USER_CONFIG:-0}" == "1" ]]; then
   CODEX_USER_CONFIG_FLAG="--ignore-user-config"
 fi
+
+run_gemini() {
+  # Only publish a complete response from a successful process. Diagnostics
+  # must never be mistaken for a verdict by the progress helper.
+  if ! env -u FRESHEYES_HANDLE -u FRESHEYES_LOG_FILE GIT_OPTIONAL_LOCKS=0 \
+    python3 "$GEMINI_RUNNER" review "$MODEL" "$LOG_DIR" "$SCHEMA_FILE" \
+    <<<"$PROMPT" >"$RESULT_PATH" 2>"$STDERR_LOG"; then
+    echo "Fresh Eyes: Gemini failed. See diagnostics: $STDERR_LOG" >&2
+    exit 1
+  fi
+  if [[ "$MODE" == "manual" ]]; then
+    enforce_result_handle "$RESULT_PATH" manual
+    cat "$RESULT_PATH"
+  else
+    cp "$RESULT_PATH" "$LOG_FILE"
+  fi
+}
 
 run_gpt_manual() {
   # --skip-git-repo-check: codex exec aborts when its working directory is not
@@ -1208,6 +1246,7 @@ if [[ "$MODE" == "automatic" ]]; then
   OUTPUT_FILE="$RESULT_PATH"
 
   case "$PROVIDER" in
+    gemini) run_gemini ;;
     gpt)    run_gpt_automatic "$OUTPUT_FILE" ;;
     claude) run_claude_automatic "$OUTPUT_FILE" ;;
   esac
@@ -1299,6 +1338,7 @@ fi
 
 # --- Manual mode dispatch ---
 case "$PROVIDER" in
+  gemini) run_gemini ;;
   gpt)    run_gpt_manual ;;
   claude) run_claude_manual ;;
 esac
