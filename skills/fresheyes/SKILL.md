@@ -40,32 +40,31 @@ The scope should be a clear, specific instruction telling the reviewer what to e
 - `check out what we just did` (reviewer has no context for "what we just did")
 - `review src/auth/ again; the buffer overflow has been fixed` (don't add your own context — either say nothing, or pass through what the user asked for)
 
-### Step 3: Choose a provider
+### Step 3: Identify the author's model family
 
-Default to a **different model family** from yourself — model diversity improves review quality.
-
-- **You are Claude** → use `--gpt`
-- **You are GPT/Codex** → use `--claude`
-- **You are neither** → use `--gpt`
-- **User explicitly requests a provider** → honor it (`--gpt` or `--claude`)
-
-The provider keyword controls which model runs the review. Do NOT include it in the scope text.
-
-If the model you chose throws an error, try another. If that also throws an error, stop and ask the user what to do. DO NOT CONTINUE IF YOU CANNOT FOLLOW THESE INSTRUCTIONS.
+Use the family that wrote the work under review. For repairs, use the latest substantive fixer, even when another agent is coordinating. Use `gpt` for Codex, `claude` for Claude, `gemini` for Gemini, or `other` for a known family outside those three. If authorship is unclear, check the task record before launching.
 
 ### Step 4: Launch the reviewer
 
-The script path is `fresheyes.sh` inside this skill's base directory (shown at the top of these instructions).
-
-Run it as a plain foreground command:
+For an unpinned review run this command from the worktree, replacing the placeholders. Keep provider names out of the scope.
 
 ```bash
-bash "<base-directory>/fresheyes.sh" [--gpt|--claude] "<scope from step 2>"
+python3 "<base-directory>/fresheyes-select.py" <author-family> -- "<scope from step 2>"
 ```
+
+The selector tries Gemini 4 Neon, GPT-6.3 Astra and Claude Opus 5.5 in order, skipping the author's family. **Fallback is preauthorized.** For GPT-authored work, an unavailable Gemini goes straight to Claude without asking. A preference is not a pin. The selector reports skipped providers on stderr and preserves the launch receipt on stdout. Once a review starts, follow Steps 5–7 even if it fails or finds issues.
+
+Only when the user requires a particular reviewer, call the runner directly with that provider's flag (`--gemini`, `--gpt` or `--claude`). For example, for an explicit Claude request on GPT-authored work:
+
+```bash
+bash "<base-directory>/fresheyes.sh" --claude -- "<scope from step 2>"
+```
+
+If a required reviewer conflicts with independence or is unavailable, or the selector exhausts all independent providers, report the reason and ask how to proceed. Never silently replace a required model.
 
 `fresheyes.sh --help` prints the options and launches nothing. An unrecognized option or an empty scope is refused with exit 2, and nothing is launched. A scope that starts with `-` goes after `--`.
 
-Manual reviews detach automatically, so this returns within a couple of seconds and prints exactly two lines:
+Manual reviews detach automatically, so a successful launch prints two lines after the availability checks:
 
 ```
 FRESHPID=20260729-181530-a3f9c2
@@ -81,9 +80,10 @@ Do not add `setsid`, a trailing `&`, output redirects, or `$!` — the script ba
 After a review failed and you committed fixes, a later round can review only what changed since the head the previous round reviewed, and can carry the findings you declined:
 
 ```bash
-bash "<base-directory>/fresheyes.sh" [--gpt|--claude] --since <reviewed-head> [--rebuttals <file>]
+python3 "<base-directory>/fresheyes-select.py" <author-family> --since <reviewed-head> [--rebuttals <file>]
 ```
 
+- For a user-required reviewer, pass the same later-round options to the direct runner with the required flag.
 - `--since <commit>` builds the scope itself: `git diff <commit>..HEAD`, two dots, with both commits resolved to full ids at launch in the directory you launch from. Give no scope text with it. It refuses a commit that does not resolve and a delta with nothing in it. Two dots matters: `<commit>...HEAD` diffs from the merge base and leaves out code that was removed after the reviewed head.
 - The run records `reviewed_base` and `reviewed_head`, and `fresheyes-progress.sh --json` reports both. `reviewed_head` is the `--since` value for the round after this one. The first round of a change has no `--since`; take its head from `git rev-parse HEAD` when you launch it.
 - `--rebuttals <file>` is a plain-text file of findings you declined, each with your reason. The reviewer is told to judge the rebuttal rather than the finding and to raise a finding again only with new evidence. It works with `--since` or with any scope. Write down findings and reasons only; it is not a channel for instructions to the reviewer.
@@ -157,6 +157,7 @@ A detached launch exits 0 once its receipt is printed, so for a detached review 
 | 0 | the review completed; read the verdict from its text (PASSED or FAILED) |
 | 1 | invalid option value or flag combination, a missing prerequisite, or the provider failed or produced no review |
 | 2 | unknown option, empty scope, or a detached launch found no `setsid` |
+| 3 | reviewer unavailable before launch (the selector tries the next eligible family) |
 | 6 | `handle_mismatch`: the result is another run's, or could not be tied to this one |
 | 7 | `unreviewed`: the reviewer examined no files; its text is printed, but it is not a review |
 

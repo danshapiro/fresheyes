@@ -23,16 +23,19 @@ mkdir -p ~/.codex/skills
 cp -R fresheyes/skills/fresheyes ~/.codex/skills/
 ```
 
-And, Fresh Eyes needs either Claude Code or Codex CLI to work its magic. 
+Install and sign in to the reviewer CLIs you want to use. Having two independent options lets Fresh Eyes continue when one is unavailable.
 
-```bash
-npm install -g @openai/codex@latest
-npm install -g @anthropic-ai/claude-code@latest
-```
+| Reviewer | CLI | Model override |
+|---|---|---|
+| Gemini 4 Neon | Antigravity CLI (`agy`) and bubblewrap (`bwrap`) on Linux or WSL | `FRESHEYES_GEMINI_MODEL` |
+| GPT-6.3 Astra | Codex CLI (`npm install -g @openai/codex@latest`) | `FRESHEYES_GPT_MODEL` |
+| Claude Opus 5.5 | Claude Code 2.1.280 or newer (`npm install -g @anthropic-ai/claude-code@latest`) | `FRESHEYES_CLAUDE_MODEL` |
 
-GPT-6 Sol requires Codex CLI 0.153.1 or newer; GPT-6.1 Sol (`gpt-6.1-sol`) requires 0.159.1 or newer, the release that added it to the Codex catalog (an older CLI fails later with a misleading "not supported when using Codex with a ChatGPT account" 400). Manual GPT reviews use GPT-6 Sol with Extra High reasoning by default; automatic reviews use Sol with Medium reasoning. Set `FRESHEYES_REASONING` (`low`, `medium`, `high`, or `xhigh`) to change the manual-review reasoning level for either provider; a manual review at `high` reaches the same verdicts in noticeably fewer model calls, which matters when reviews run against a metered plan. Set `FRESHEYES_CODEX_IGNORE_USER_CONFIG=1` to launch the Codex reviewer with `--ignore-user-config`, so none of your `config.toml` (hooks, plugins, service tier, model overrides) reaches the review; leave it unset if your config.toml defines the model provider the reviewer needs. Set `FRESHEYES_VERSION_PROBE_TIMEOUT` (seconds, 20 by default) to change how long the prerequisite `codex --version` / `claude --version` probe may take before the launch fails with a named error; raise it on a slow host, and note that a probe that never answers at all is usually the CLI being blocked outside itself rather than a slow one. If the default errors for you because your plan does not include GPT-6 Sol, add `export FRESHEYES_GPT_MODEL=gpt-5.6-sol` to your shell profile, or on Free or Go use `export FRESHEYES_GPT_MODEL=gpt-5.6-terra`, so both manual and automatic reviews use a GPT-5.6 model your plan includes.
+On Windows, run the Bash scripts in WSL. For Gemini, check that `agy models` lists Neon in that environment. Set `FRESHEYES_AGY` if the CLI lives outside your search path. The Gemini reviewer sees a read-only worktree.
 
-Claude Opus 5.5 requires Claude Code 2.1.280 or newer. Manual Claude reviews use Opus 5.5 with Extra High reasoning by default; automatic reviews use Opus 5.5 with Medium reasoning. Set `FRESHEYES_CLAUDE_MODEL` (for example `claude-fable-5-1`) to use a different Claude model.
+Manual reviews default to extra high reasoning. Set `FRESHEYES_REASONING` to `low`, `medium`, `high` or `xhigh` to change it. Automatic reviews use medium reasoning. Choose a provider for the optional commit hook with `FRESHEYES_PROVIDER` (`gemini`, `gpt` or `claude`, default `gpt`).
+
+Set `FRESHEYES_CODEX_IGNORE_USER_CONFIG=1` to run Codex without your hooks, plugins, service tier or model overrides. Leave it unset if Codex needs your configured provider. Set `FRESHEYES_VERSION_PROBE_TIMEOUT` to change the time allowed for Codex and Claude version checks (20 seconds by default).
 
 The Claude reviewer runs read-only: it can read files and run `git diff`, `git show`, `git log` and `git status`, and it cannot edit files or run other programs. It does not load your Claude Code settings, hooks, plugins or MCP servers, so it needs a logged-in CLI; an `apiKeyHelper` or `env` block in `settings.json` is ignored.
 
@@ -69,7 +72,11 @@ For a specific reviewer:
 
 > Review this with fresh eyes using GPT.
 
-You usually do not need to choose a reviewer. Fresh Eyes normally picks a different kind of model from the one already helping you. 
+> Review this with fresh eyes using Gemini.
+
+When you leave the choice open, the skill tries Gemini, GPT and Claude in order, skipping the family that wrote the work. For GPT-authored changes, if Gemini is unavailable before launch, Claude takes over automatically. Once a reviewer starts, its findings stand. An explicit reviewer requirement stops fallback.
+
+To use the same selection from the command line for GPT-authored work, run `python3 skills/fresheyes/fresheyes-select.py gpt -- "Review HEAD"` from this repository. The argument identifies the author. To require Gemini, use `bash skills/fresheyes/fresheyes.sh --gemini -- "Review HEAD"`.
 
 ## What Happens Next
 
