@@ -33,6 +33,7 @@ Review for ANYTHING that is wrong. This includes but is not limited to:
 - Inconsistent error handling/logging
 - Missing or obviously wrong tests
 - Code that doesn't match its stated purpose
+- Unproven legal, compliance, or product-policy restrictions: any new restriction, compliance gate, prohibition, or disclaimer in a plan or diff carries the burden of proof — you must be able to tie it to a human requirement (the stated review scope, a linked human ticket/spec, or an existing documented product policy, not merely an agent-authored plan in the same diff). Never ask the author to add or harden a legal, compliance, or policy restriction unless it ties to a human requirement or existing policy; if you see a significant gap, raise it as a non-blocking note for a human.
 Focus on finding the most severe problems you can - the more 'critical' and 'major' problems you discover, the better.
 
 ### For Commits/Changes
@@ -80,7 +81,7 @@ Do not pass a review you could not actually perform.
 
 ### Blocking Decision
 
-Decide whether there are blocking issues. **Anything that isn't minor or a nit is blocking.** A significant mismatch between the commit message and the actual changes IS a blocking issue.
+Decide whether there are blocking issues. **Anything that isn't minor or a nit is blocking.** A significant mismatch between the commit message and the actual changes IS a blocking issue. A new legal, compliance, or product-policy restriction, gate, or disclaimer that cannot be tied to a human requirement or existing documented policy is also blocking.
 
 ### Guidelines
 
