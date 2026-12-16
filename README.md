@@ -12,7 +12,7 @@ Install the Fresh Eyes plugin in Claude Code:
 
 ```text
 /plugin marketplace add danshapiro/fresheyes
-/plugin install fresheyes@danshapiro-fresheyes
+/plugin install fresheyes@fresheyes-marketplace
 ```
 
 Or Codex:
