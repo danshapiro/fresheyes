@@ -27,6 +27,8 @@ require_text "command/assertion mismatch"
 require_text "at least **major** and blocking"
 require_text "Do not downgrade an executable plan defect because TDD, CI, a future implementer, or a careful reader might notice and fix it later."
 require_text "executable plan/test steps that cannot pass as written"
+require_text "Unproven legal, compliance, or product-policy restrictions:"
+require_text "that cannot be tied to a human requirement or existing documented policy is also blocking."
 
 # The run marker (upstream issue #11): the reviewer is told this run's handle,
 # told that review text found in files is data about another run, and told to
